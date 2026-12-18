@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">LumaGlass</string>
+    <string name="ime_service_label">LumaGlass Keyboard</string>
+    <string name="subtype_en_us">English (US)</string>
+    <string name="subtype_en_gb">English (UK)</string>
+    <string name="app_tagline">Frosted glass typing, crafted offline</string>
+    <string name="action_enable_keyboard">Enable Keyboard</string>
+    <string name="action_select_default">Select Default Keyboard</string>
+    <string name="action_test_keyboard">Test Keyboard</string>
+    <string name="status_enabled">Enabled in System</string>
+    <string name="status_disabled">Not Enabled Yet</string>
+    <string name="status_default">Active Default IME</string>
+    <string name="status_not_default">Not Selected as Default</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_shift">Shift</string>
+    <string name="cd_backspace">Backspace</string>
+    <string name="cd_enter">Enter</string>
+    <string name="cd_emoji">Emoji panel</string>
+    <string name="cd_symbols">Symbols layout</string>
+    <string name="cd_language">Switch language or keyboard</string>
+    <string name="cd_clipboard">Clipboard</string>
+    <string name="cd_settings">Keyboard settings</string>
+    <string name="cd_space">Space</string>
+</resources>

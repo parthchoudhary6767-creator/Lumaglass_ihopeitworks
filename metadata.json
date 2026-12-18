@@ -1,0 +1,6 @@
+{
+  "name": "LumaGlass Keyboard",
+  "description": "A privacy-first native Android glassmorphism keyboard with frosted keycaps, RenderEffect blur, 10 bundled fonts, emoji studio, and full theme customization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
