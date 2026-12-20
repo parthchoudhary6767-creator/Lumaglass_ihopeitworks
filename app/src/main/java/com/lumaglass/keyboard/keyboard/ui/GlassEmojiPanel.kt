@@ -63,6 +63,7 @@ fun GlassEmojiPanel(
     theme: KeyboardTheme,
     settings: KeyboardSettings,
     fontFamily: FontFamily,
+    allowTextSearchInput: Boolean = true,
     onEmojiSelected: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onSkinToneSelected: (String) -> Unit,
@@ -99,7 +100,7 @@ fun GlassEmojiPanel(
             .height(settings.emojiPanelHeightDp.dp)
             .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
-        // Search & Skin-Tone Bar
+        // Search / Quick-Filter & Skin-Tone Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -107,56 +108,101 @@ fun GlassEmojiPanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(theme.keyBg.copy(alpha = 0.55f))
-                    .border(0.8.dp, theme.border, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = "Search emoji",
-                    tint = theme.text.copy(alpha = 0.65f),
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (searchQuery.isEmpty()) {
-                        Text(
-                            text = "Search emojis (e.g. smile, fire, heart)",
-                            color = theme.text.copy(alpha = 0.5f),
-                            fontFamily = fontFamily,
-                            fontSize = 12.sp,
+            if (allowTextSearchInput) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(theme.keyBg.copy(alpha = 0.55f))
+                        .border(0.8.dp, theme.border, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = "Search emoji",
+                        tint = theme.text.copy(alpha = 0.65f),
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = "Search emojis (e.g. smile, fire, heart)",
+                                color = theme.text.copy(alpha = 0.5f),
+                                fontFamily = fontFamily,
+                                fontSize = 12.sp,
+                            )
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = theme.text,
+                                fontFamily = fontFamily,
+                                fontSize = 13.sp,
+                            ),
+                            cursorBrush = SolidColor(theme.accent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("emoji_search_field"),
                         )
                     }
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        singleLine = true,
-                        textStyle = TextStyle(
-                            color = theme.text,
-                            fontFamily = fontFamily,
-                            fontSize = 13.sp,
-                        ),
-                        cursorBrush = SolidColor(theme.accent),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("emoji_search_field"),
-                    )
+                    if (searchQuery.isNotEmpty()) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Clear search",
+                            tint = theme.text.copy(alpha = 0.7f),
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clickable { searchQuery = "" },
+                        )
+                    }
                 }
-                if (searchQuery.isNotEmpty()) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Clear search",
-                        tint = theme.text.copy(alpha = 0.7f),
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clickable { searchQuery = "" },
-                    )
+            } else {
+                // In live IME window, use non-focusing 1-tap mood filters so target app InputConnection stays unbroken
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    listOf(
+                        "" to "All",
+                        "heart" to "❤️ Love",
+                        "fire" to "🔥 Hot",
+                        "smile" to "😊 Happy",
+                        "star" to "✨ Star",
+                        "party" to "🎉 Party",
+                    ).forEach { (query, label) ->
+                        val active = searchQuery == query && query.isNotEmpty()
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (active) theme.accent.copy(alpha = 0.30f)
+                                    else theme.keyBg.copy(alpha = 0.48f)
+                                )
+                                .border(
+                                    width = if (active) 1.dp else 0.6.dp,
+                                    color = if (active) theme.accent else theme.border.copy(alpha = 0.5f),
+                                    shape = RoundedCornerShape(10.dp),
+                                )
+                                .clickable { searchQuery = if (active) "" else query }
+                                .padding(horizontal = 9.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = label,
+                                color = theme.text,
+                                fontFamily = fontFamily,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
                 }
             }
 

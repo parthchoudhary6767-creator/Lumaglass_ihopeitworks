@@ -191,22 +191,62 @@ class KeyboardPreferencesRepository(private val context: Context) {
     }
 
     suspend fun saveCustomBackgroundImage(uri: Uri): Result<String> = runCatching {
-        val dir = File(context.filesDir, "custom_backgrounds").apply { mkdirs() }
-        val target = File(dir, "bg_${System.currentTimeMillis()}.jpg")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            target.outputStream().use { output -> input.copyTo(output) }
-        } ?: error("Could not read selected image")
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val dir = File(context.filesDir, "custom_backgrounds").apply { mkdirs() }
+            val target = File(dir, "bg_${System.currentTimeMillis()}.jpg")
 
-        context.lumaGlassDataStore.edit { prefs ->
-            val current = prefs[Keys.SAVED_CUSTOM_BGS]?.split("|")
-                ?.filter { it.isNotBlank() && File(it).exists() }
-                .orEmpty()
-            val updated = (listOf(target.absolutePath) + current).take(8)
-            prefs[Keys.SAVED_CUSTOM_BGS] = updated.joinToString("|")
-            prefs[Keys.CUSTOM_BG_IMAGE_PATH] = target.absolutePath
-            prefs[Keys.BACKGROUND_MODE] = KeyboardBackgroundMode.CUSTOM_IMAGE.name
+            val bitmap = decodeScaledOrientedBitmap(uri, maxDim = 1280)
+                ?: error("Could not decode selected image")
+            try {
+                target.outputStream().use { output ->
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, output)
+                }
+            } finally {
+                bitmap.recycle()
+            }
+
+            context.lumaGlassDataStore.edit { prefs ->
+                val current = prefs[Keys.SAVED_CUSTOM_BGS]?.split("|")
+                    ?.filter { it.isNotBlank() && File(it).exists() }
+                    .orEmpty()
+                val updated = (listOf(target.absolutePath) + current).take(8)
+                prefs[Keys.SAVED_CUSTOM_BGS] = updated.joinToString("|")
+                prefs[Keys.CUSTOM_BG_IMAGE_PATH] = target.absolutePath
+                prefs[Keys.BACKGROUND_MODE] = KeyboardBackgroundMode.CUSTOM_IMAGE.name
+            }
+            target.absolutePath
         }
-        target.absolutePath
+    }
+
+    private fun decodeScaledOrientedBitmap(uri: Uri, maxDim: Int): android.graphics.Bitmap? {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            val source = android.graphics.ImageDecoder.createSource(context.contentResolver, uri)
+            return android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                val w = info.size.width
+                val h = info.size.height
+                val largest = maxOf(w, h)
+                if (largest > maxDim) {
+                    val ratio = maxDim.toFloat() / largest.toFloat()
+                    decoder.setTargetSize(
+                        (w * ratio).toInt().coerceAtLeast(1),
+                        (h * ratio).toInt().coerceAtLeast(1),
+                    )
+                }
+                decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+        }
+        val boundsOpts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(it, null, boundsOpts)
+        }
+        var sample = 1
+        while (boundsOpts.outWidth / sample > maxDim * 2 || boundsOpts.outHeight / sample > maxDim * 2) {
+            sample *= 2
+        }
+        val decodeOpts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        return context.contentResolver.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(it, null, decodeOpts)
+        }
     }
 
     suspend fun selectSavedCustomBackground(path: String) {

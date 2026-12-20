@@ -23,13 +23,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Button
@@ -556,7 +556,7 @@ fun KeyboardTestScreen(
                     value = chatText,
                     onValueChange = { chatText = it },
                     singleLine = true,
-                    trailingIcon = { Icon(Icons.Rounded.Send, contentDescription = null) },
+                    trailingIcon = { Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null) },
                     placeholder = { Text("Enter key shows Send action") },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = {

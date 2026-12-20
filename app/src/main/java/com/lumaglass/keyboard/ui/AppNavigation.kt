@@ -72,8 +72,9 @@ fun LumaGlassAppRoot(
         }
     }
 
-    val isDefaultActive = imeStatus.isEnabled && imeStatus.isDefault
-    val startDest = if (isDefaultActive) AppRoutes.DASHBOARD else AppRoutes.WELCOME
+    val startDest = remember {
+        if (imeStatus.isEnabled && imeStatus.isDefault) AppRoutes.DASHBOARD else AppRoutes.WELCOME
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },

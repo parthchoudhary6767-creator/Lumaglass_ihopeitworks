@@ -6,7 +6,9 @@ import android.graphics.Shader
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,26 +43,39 @@ import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.example.R
 import com.lumaglass.keyboard.animation.LumaGlassMotion
 import com.lumaglass.keyboard.fonts.FontImportManager
@@ -130,6 +146,14 @@ fun GlassKeyboardSurface(
         OneHandedMode.NONE -> Alignment.Center
     }
 
+    var activePopup by remember { mutableStateOf<KeyPopupPreview?>(null) }
+    var surfaceCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val density = LocalDensity.current
+
+    LaunchedEffect(page) {
+        activePopup = null
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -144,12 +168,14 @@ fun GlassKeyboardSurface(
         Box(
             modifier = Modifier
                 .fillMaxWidth(effectiveWidthFraction)
+                .onGloballyPositioned { surfaceCoordinates = it }
                 .clip(outerShape)
                 .border(
                     width = 0.8.dp,
                     color = theme.border.copy(alpha = 0.55f),
                     shape = outerShape,
-                ),
+                )
+                .animateContentSize(),
         ) {
             GlassBackdropLayer(
                 theme = theme,
@@ -249,6 +275,7 @@ fun GlassKeyboardSurface(
                                 theme = theme,
                                 settings = settings,
                                 fontFamily = fontFamily,
+                                allowTextSearchInput = !applyNavBarInsets,
                                 onEmojiSelected = onEmojiSelected,
                                 onToggleFavorite = onToggleFavoriteEmoji,
                                 onSkinToneSelected = onSkinToneSelected,
@@ -285,7 +312,7 @@ fun GlassKeyboardSurface(
 
                                     KeyboardPage.SYMBOLS_1 -> KeyboardLayouts.symbolsPage1Rows()
                                     KeyboardPage.SYMBOLS_2 -> KeyboardLayouts.symbolsPage2Rows()
-                                    else -> emptyList()
+                                    KeyboardPage.EMOJI, KeyboardPage.CLIPBOARD -> emptyList()
                                 }
                             }
 
@@ -294,7 +321,7 @@ fun GlassKeyboardSurface(
                             } else {
                                 settings.keyboardHeightDp
                             }
-                            val hGap = settings.keySpacingDp.dp
+                            val halfGap = (settings.keySpacingDp / 2f).dp
                             val vGap = (settings.keySpacingDp + 3.5f).coerceIn(5f, 12f).dp
 
                             val asdfRowIndex = if (settings.showNumberRow) 2 else 1
@@ -316,7 +343,6 @@ fun GlassKeyboardSurface(
                                             .fillMaxWidth()
                                             .weight(1f)
                                             .padding(horizontal = 2.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(hGap),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         if (isAsdfRow) {
@@ -325,7 +351,7 @@ fun GlassKeyboardSurface(
 
                                         rowKeys.forEachIndexed { keyIdx, keySpec ->
                                             if (isZxcvRow && keyIdx == 1) {
-                                                Spacer(Modifier.weight(0.14f))
+                                                Spacer(Modifier.weight(0.12f))
                                             }
 
                                             GlassKeycap(
@@ -336,14 +362,19 @@ fun GlassKeyboardSurface(
                                                 shiftState = shiftState,
                                                 editorAction = editorAction,
                                                 animationIntensity = animIntensity,
-                                                modifier = Modifier.weight(keySpec.weight),
+                                                modifier = Modifier
+                                                    .weight(keySpec.weight)
+                                                    .padding(horizontal = halfGap),
                                                 onPressFeedback = onPressFeedback,
                                                 onKeyAction = onKeyAction,
                                                 onAlternativeSelected = onAlternativeSelected,
+                                                onKeyPopupChanged = { preview ->
+                                                    activePopup = preview
+                                                },
                                             )
 
                                             if (isZxcvRow && keyIdx == rowKeys.lastIndex - 1) {
-                                                Spacer(Modifier.weight(0.14f))
+                                                Spacer(Modifier.weight(0.12f))
                                             }
                                         }
 
@@ -357,6 +388,40 @@ fun GlassKeyboardSurface(
                     }
                 }
             }
+
+            // Smooth in-surface key press popup (zero WindowManager flicker or BadTokenException)
+            val popup = activePopup
+            val parentCoords = surfaceCoordinates
+            if (popup != null && parentCoords != null && parentCoords.isAttached && popup.coordinates.isAttached) {
+                val relPos = parentCoords.localPositionOf(popup.coordinates, androidx.compose.ui.geometry.Offset.Zero)
+                val keyW = popup.coordinates.size.width
+                val popupW = with(density) { 48.dp.roundToPx() }
+                val liftPx = with(density) { 48.dp.roundToPx() }
+                val maxX = (parentCoords.size.width - popupW).coerceAtLeast(0)
+                val x = (relPos.x + (keyW - popupW) / 2f).toInt().coerceIn(2, maxX)
+                val y = (relPos.y - liftPx).toInt().coerceAtLeast(2)
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (theme.isDark) Color(0xFA4B5163) else Color(0xFCFFFFFF),
+                    border = BorderStroke(0.8.dp, theme.border),
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .zIndex(30f)
+                        .offset { IntOffset(x, y) }
+                        .size(width = 48.dp, height = 54.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = popup.label,
+                            color = theme.text,
+                            fontFamily = fontFamily,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = (settings.fontSizeSp + 9f).sp,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -367,35 +432,54 @@ private fun GlassBackdropLayer(
     settings: KeyboardSettings,
     modifier: Modifier = Modifier,
 ) {
-    val customBitmap = remember(settings.customBackgroundImagePath, settings.backgroundMode) {
-        if (settings.backgroundMode == KeyboardBackgroundMode.CUSTOM_IMAGE && !settings.customBackgroundImagePath.isNullOrBlank()) {
-            runCatching {
-                val f = File(settings.customBackgroundImagePath)
-                if (f.exists()) BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() else null
-            }.getOrNull()
-        } else null
+    val customBitmap by produceState<ImageBitmap?>(
+        initialValue = null,
+        key1 = settings.customBackgroundImagePath,
+        key2 = settings.backgroundMode,
+    ) {
+        value = if (settings.backgroundMode == KeyboardBackgroundMode.CUSTOM_IMAGE && !settings.customBackgroundImagePath.isNullOrBlank()) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val f = File(settings.customBackgroundImagePath)
+                    if (!f.exists()) return@runCatching null
+                    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(f.absolutePath, opts)
+                    var sample = 1
+                    while (opts.outWidth / sample > 1280 || opts.outHeight / sample > 1280) {
+                        sample *= 2
+                    }
+                    val dec = BitmapFactory.Options().apply { inSampleSize = sample }
+                    BitmapFactory.decodeFile(f.absolutePath, dec)?.asImageBitmap()
+                }.getOrNull()
+            }
+        } else {
+            null
+        }
     }
 
     val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && settings.blurIntensity > 0.5f) {
         val radius = settings.blurIntensity.coerceIn(1f, 32f)
-        Modifier.graphicsLayer {
-            renderEffect = RenderEffect.createBlurEffect(
-                radius,
-                radius,
-                Shader.TileMode.CLAMP,
-            ).asComposeRenderEffect()
-        }
+        Modifier
+            .clipToBounds()
+            .graphicsLayer {
+                renderEffect = RenderEffect.createBlurEffect(
+                    radius,
+                    radius,
+                    Shader.TileMode.MIRROR,
+                ).asComposeRenderEffect()
+            }
     } else {
         Modifier
     }
 
-    val hasArtBackdrop = customBitmap != null ||
+    val resolvedCustomBitmap = customBitmap
+    val hasArtBackdrop = resolvedCustomBitmap != null ||
         settings.backgroundMode == KeyboardBackgroundMode.PASTEL_WASH ||
         settings.backgroundMode == KeyboardBackgroundMode.BOTANICAL_DUSK ||
         settings.backgroundMode == KeyboardBackgroundMode.AURORA_ART ||
         settings.backgroundMode == KeyboardBackgroundMode.HERO_ART
 
-    Box(modifier = modifier) {
+    Box(modifier = modifier.clipToBounds()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -407,9 +491,9 @@ private fun GlassBackdropLayer(
         )
 
         when {
-            customBitmap != null -> {
+            resolvedCustomBitmap != null -> {
                 Image(
-                    bitmap = customBitmap,
+                    bitmap = resolvedCustomBitmap,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier

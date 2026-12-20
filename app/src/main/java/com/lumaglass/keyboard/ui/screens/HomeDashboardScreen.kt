@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.ViewQuilt
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.FontDownload
@@ -35,7 +36,6 @@ import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material.icons.rounded.ViewQuilt
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -339,7 +339,7 @@ fun HomeDashboardScreen(
             SettingsSectionList(
                 sectionTitle = "Typing & Feel",
                 rows = listOf(
-                    DashboardRow("Layout & Toolbar", "Number row, clipboard, one-handed", Icons.Rounded.ViewQuilt, AppRoutes.LAYOUT_SETTINGS, "tile_layout"),
+                    DashboardRow("Layout & Toolbar", "Number row, clipboard, one-handed", Icons.AutoMirrored.Rounded.ViewQuilt, AppRoutes.LAYOUT_SETTINGS, "tile_layout"),
                     DashboardRow("Typing", "Auto-capitalization, popups & period", Icons.Rounded.TextFields, AppRoutes.TYPING_PREFS, "tile_typing"),
                     DashboardRow("Motion", "Key press animation & reduced motion", Icons.Rounded.Animation, AppRoutes.ANIMATION_SETTINGS, "tile_animations"),
                     DashboardRow("Haptics & Sound", "Vibration strength & click audio", Icons.Rounded.Vibration, AppRoutes.HAPTIC_SETTINGS, "tile_haptics"),

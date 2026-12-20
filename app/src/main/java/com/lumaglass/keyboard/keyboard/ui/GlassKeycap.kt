@@ -4,11 +4,10 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -34,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +45,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -67,6 +69,12 @@ import com.lumaglass.keyboard.theme.KeyboardTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+data class KeyPopupPreview(
+    val keyId: String,
+    val label: String,
+    val coordinates: LayoutCoordinates,
+)
+
 @Composable
 fun GlassKeycap(
     key: KeySpec,
@@ -80,11 +88,20 @@ fun GlassKeycap(
     onPressFeedback: () -> Unit,
     onKeyAction: (KeyAction) -> Unit,
     onAlternativeSelected: (String) -> Unit,
+    onKeyPopupChanged: (KeyPopupPreview?) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     var isPressed by remember { mutableStateOf(false) }
     var showAlternatives by remember { mutableStateOf(false) }
+    var keyCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
+    val currentShiftState by rememberUpdatedState(shiftState)
+    val currentSettings by rememberUpdatedState(settings)
+    val currentOnPressFeedback by rememberUpdatedState(onPressFeedback)
+    val currentOnKeyAction by rememberUpdatedState(onKeyAction)
+    val currentOnAlternativeSelected by rememberUpdatedState(onAlternativeSelected)
+    val currentOnKeyPopupChanged by rememberUpdatedState(onKeyPopupChanged)
 
     val isShifted = shiftState != ShiftState.OFF
     val cornerDp = settings.keyCornerRadiusDp.coerceIn(3f, 22f)
@@ -149,23 +166,29 @@ fun GlassKeycap(
     val ledgeAlpha = (if (theme.isDark) 0.45f else 0.24f) * settings.shadowIntensity.coerceIn(0.1f, 1f)
     val ledgeColor = Color.Black.copy(alpha = ledgeAlpha)
     val fontWeight = FontWeight(settings.fontWeightValue.coerceIn(300, 700))
-    val keyPopupOffsetPx = remember(density) { with(density) { (-62).dp.roundToPx() } }
     val altPopupOffsetPx = remember(density) { with(density) { (-54).dp.roundToPx() } }
 
     Box(
         modifier = modifier
             .fillMaxHeight()
+            .onGloballyPositioned { keyCoordinates = it }
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
             .testTag(key.id)
             .semantics { contentDescription = contentDesc }
-            .pointerInput(key.id, shiftState) {
+            .pointerInput(key.id, key.action) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false)
                     isPressed = true
-                    onPressFeedback()
+                    currentOnPressFeedback()
+
+                    val coords = keyCoordinates
+                    if (currentSettings.showKeyPopups && key.action is KeyAction.Text && coords != null && coords.isAttached) {
+                        val popupLabel = if (currentShiftState != ShiftState.OFF) key.shiftedLabel else key.label
+                        currentOnKeyPopupChanged(KeyPopupPreview(key.id, popupLabel, coords))
+                    }
 
                     var consumedByLongPress = false
                     val longPressJob = scope.launch {
@@ -173,24 +196,35 @@ fun GlassKeycap(
                         if (key.action == KeyAction.Backspace) {
                             consumedByLongPress = true
                             while (isPressed) {
-                                onKeyAction(KeyAction.Backspace)
+                                currentOnKeyAction(KeyAction.Backspace)
                                 delay(65L)
                             }
                         } else if (key.alternatives.isNotEmpty()) {
                             consumedByLongPress = true
+                            currentOnKeyPopupChanged(null)
                             showAlternatives = true
                         } else if (key.action == KeyAction.Shift) {
                             consumedByLongPress = true
-                            onKeyAction(KeyAction.ToggleCapsLock)
+                            currentOnKeyAction(KeyAction.ToggleCapsLock)
                         }
                     }
 
-                    val up = waitForUpOrCancellation()
+                    var cancelled = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val tracked = event.changes.firstOrNull { it.id == down.id }
+                        if (tracked == null || !tracked.pressed) {
+                            if (tracked?.isConsumed == true) cancelled = true
+                            break
+                        }
+                    }
+
                     longPressJob.cancel()
                     isPressed = false
+                    currentOnKeyPopupChanged(null)
 
-                    if (up != null && !consumedByLongPress) {
-                        onKeyAction(key.action)
+                    if (!cancelled && !consumedByLongPress) {
+                        currentOnKeyAction(key.action)
                     }
                 }
             },
@@ -327,35 +361,6 @@ fun GlassKeycap(
             }
         }
 
-        // Density-scaled non-focusable key popup (never glitches across screen DPIs or steals IME focus)
-        if (isPressed && settings.showKeyPopups && key.action is KeyAction.Text && !showAlternatives) {
-            Popup(
-                alignment = Alignment.TopCenter,
-                offset = IntOffset(0, keyPopupOffsetPx),
-                properties = PopupProperties(focusable = false),
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (theme.isDark) Color(0xF74B5163) else Color(0xFCFFFFFF),
-                    border = BorderStroke(0.8.dp, theme.border),
-                    shadowElevation = 6.dp,
-                ) {
-                    Box(
-                        modifier = Modifier.size(width = 46.dp, height = 56.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = displayText,
-                            color = theme.text,
-                            fontFamily = fontFamily,
-                            fontWeight = FontWeight.Normal,
-                            fontSize = (settings.fontSizeSp + 9f).sp,
-                        )
-                    }
-                }
-            }
-        }
-
         // Non-focusable alternative character bar (safe inside InputMethodService without BadTokenException)
         if (showAlternatives && key.alternatives.isNotEmpty()) {
             Popup(
@@ -383,7 +388,7 @@ fun GlassKeycap(
                                     .clip(RoundedCornerShape(9.dp))
                                     .background(theme.keyBg.copy(alpha = 0.55f))
                                     .clickable {
-                                        onAlternativeSelected(outChar)
+                                        currentOnAlternativeSelected(outChar)
                                         showAlternatives = false
                                     },
                                 contentAlignment = Alignment.Center,

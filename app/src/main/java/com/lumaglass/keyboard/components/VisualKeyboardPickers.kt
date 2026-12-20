@@ -388,12 +388,25 @@ fun BackgroundPictureGallery(
                         } else {
                             val selected = settings.backgroundMode == KeyboardBackgroundMode.CUSTOM_IMAGE &&
                                 settings.customBackgroundImagePath == path
-                            val thumb = remember(path) {
-                                runCatching {
-                                    val f = File(path)
-                                    if (f.exists()) BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() else null
-                                }.getOrNull()
-                            }
+                            val thumb = androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+                                initialValue = null,
+                                key1 = path,
+                            ) {
+                                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    runCatching {
+                                        val f = File(path)
+                                        if (!f.exists()) return@runCatching null
+                                        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                        BitmapFactory.decodeFile(f.absolutePath, opts)
+                                        var sample = 1
+                                        while (opts.outWidth / sample > 360 || opts.outHeight / sample > 360) {
+                                            sample *= 2
+                                        }
+                                        val dec = BitmapFactory.Options().apply { inSampleSize = sample }
+                                        BitmapFactory.decodeFile(f.absolutePath, dec)?.asImageBitmap()
+                                    }.getOrNull()
+                                }
+                            }.value
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
